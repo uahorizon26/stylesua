@@ -1,5 +1,5 @@
 /*
- * Lampa UI Tuner v2 — кастомізація інтерфейсу вживу + hero з автозміною
+ * Lampa UI Tuner v3 — кастомізація інтерфейсу + hero зверху, рядки постерів внизу
  * Підключення: Налаштування → Розширення → додати URL цього файлу
  */
 (function () {
@@ -10,7 +10,6 @@
   var STYLE_ID = 'uit-style';
   var timer = null, idx = -1, layer = 0, pool = [], fetched = false;
 
-  // ---------- читання значень ----------
   function bool(name, def) {
     var v = Lampa.Storage.get('uit_' + name, def ? 'true' : 'false');
     return v === true || v === 'true';
@@ -19,7 +18,6 @@
     return Lampa.Storage.get('uit_' + name, def);
   }
 
-  // ---------- позиції міток ----------
   var CORNERS = {
     'default': 'Як є',
     'tl': 'Лівий верх',
@@ -35,10 +33,13 @@
   }
 
   // ---------- CSS hero ----------
+  // Ідея: hero фіксований зверху, а блок з рядками постерів (.activity__body)
+  // зсувається вниз і обрізається по верхній межі — тому нічого не накладається.
   function heroCss() {
     var mode = val('hero_mode', 'off');
     if (mode === 'off') return '';
     var h = parseInt(val('hero_height', '38'), 10);
+    var gap = parseFloat(val('hero_gap', '0'));
 
     var css =
       '.uit-hero{position:fixed;z-index:0;pointer-events:none;overflow:hidden;}' +
@@ -46,30 +47,34 @@
       'background-position:center 20%;opacity:0;transition:opacity .8s;}' +
       '.uit-hero__bg.on{opacity:1;}' +
       '.uit-hero__shade{position:absolute;top:0;left:0;right:0;bottom:0;}' +
-      '.uit-hero__text{position:absolute;left:2.5em;max-width:46%;transition:opacity .4s;}' +
+      '.uit-hero__text{position:absolute;left:2.5em;max-width:46%;}' +
       '.uit-hero__title{font-size:2.4em;font-weight:700;line-height:1.1;margin-bottom:.3em;}' +
       '.uit-hero__meta{font-size:1.1em;opacity:.75;margin-bottom:.5em;}' +
       '.uit-hero__desc{font-size:1.1em;line-height:1.4;opacity:.9;display:-webkit-box;' +
       '-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}' +
       (bool('hero_desc', true) ? '' : '.uit-hero__desc{display:none!important;}');
 
+    var bodyBase = 'position:absolute!important;left:0!important;right:0!important;bottom:0!important;height:auto!important;';
+
     if (mode === 'frame') {
-      // горизонтальна рамка у верхній частині під шапкою
       css += '.uit-hero{left:2em;right:2em;top:5.5em;height:' + h + 'vh;border-radius:1.2em;}' +
              '.uit-hero__shade{background:linear-gradient(to right,rgba(0,0,0,.8),rgba(0,0,0,.05) 65%),' +
              'linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0) 50%);}' +
-             '.uit-hero__text{bottom:1.6em;}';
+             '.uit-hero__text{bottom:1.6em;}' +
+             'body.uit-frame .activity--active .activity__body{' + bodyBase +
+             'top:calc(' + h + 'vh + ' + gap + 'em)!important;}';
     } else {
-      // на весь екран: фон за всім інтерфейсом, текст над першим рядком
+      // на весь екран: фон на всю висоту, текст над рядком, рядок у нижній половині
       css += '.uit-hero{top:0;left:0;right:0;bottom:0;}' +
              '.uit-hero__shade{background:linear-gradient(to right,rgba(0,0,0,.75),rgba(0,0,0,.05) 60%),' +
-             'linear-gradient(to top,#000 12%,rgba(0,0,0,.25) 65%,rgba(0,0,0,.45));}' +
-             '.uit-hero__text{bottom:50vh;}';
+             'linear-gradient(to top,#000 8%,rgba(0,0,0,.35) 50%,rgba(0,0,0,.45));}' +
+             '.uit-hero__text{bottom:calc(52vh + 1em);}' +
+             'body.uit-full .activity--active .activity__body{' + bodyBase +
+             'top:calc(48vh - 5em + ' + gap + 'em)!important;}';
     }
     return css;
   }
 
-  // ---------- застосування CSS ----------
   function apply() {
     var css = '';
 
@@ -102,8 +107,8 @@
     }
     el.textContent = css;
 
-    // перебудувати hero під новий режим
     $('.uit-hero').remove();
+    syncMode();
     restart();
     if (val('hero_mode', 'off') !== 'off') setTimeout(tick, 600);
   }
@@ -116,8 +121,17 @@
     } catch (e) { return false; }
   }
 
+  // клас на body вмикає зсув рядків лише на головній
+  function syncMode() {
+    var mode = val('hero_mode', 'off');
+    var on = mode !== 'off' && isMain();
+    $('body').toggleClass('uit-frame', on && mode === 'frame')
+             .toggleClass('uit-full', on && mode === 'full');
+    if (!on) $('.uit-hero').hide(); else $('.uit-hero').show();
+    return on;
+  }
+
   function getCardData(node) {
-    // Назва поля залежить від версії Lampa — пробуємо кілька варіантів
     return node.card_data || $(node).data('card_data') || $(node).data('item') || null;
   }
 
@@ -146,7 +160,7 @@
   }
 
   function ensureHero() {
-    if (val('hero_mode', 'off') === 'off') { $('.uit-hero').remove(); return null; }
+    if (val('hero_mode', 'off') === 'off' || !isMain()) { $('.uit-hero').hide(); return null; }
     var host = $('.activity--active');
     if (!host.length) return null;
     var hero = $('.uit-hero');
@@ -163,6 +177,7 @@
 
   function show(d) {
     if (!d) return;
+    syncMode();
     var hero = ensureHero();
     if (!hero) return;
     var path = d.backdrop_path || d.poster_path;
@@ -187,9 +202,8 @@
   }
 
   function tick() {
-    if (val('hero_mode', 'off') === 'off') return;
-    if (!isMain()) { $('.uit-hero').hide(); return; }
-    $('.uit-hero').show();
+    if (val('hero_mode', 'off') === 'off') { syncMode(); return; }
+    if (!syncMode()) return;
 
     var c = collect();
     if (c.length) pool = c;
@@ -234,7 +248,7 @@
     }
 
     head('Hero-постер');
-    add('hero_mode', 'select', 'off', 'Режим hero', 'Фон і опис фільму на головній', {
+    add('hero_mode', 'select', 'off', 'Режим hero', 'Hero зверху, рядки постерів — під ним', {
       'off': 'Вимкнено',
       'frame': 'Горизонтальна рамка',
       'full': 'На весь екран'
@@ -247,6 +261,9 @@
     });
     add('hero_height', 'select', '38', 'Висота рамки', 'Лише для режиму «рамка»', {
       '28': 'Низька', '38': 'Середня', '45': 'Висока'
+    });
+    add('hero_gap', 'select', '0', 'Відступ рядків від hero', 'Підлаштуйте, якщо рядки вище/нижче, ніж треба', {
+      '-3': '-3', '-2': '-2', '-1': '-1', '0': '0', '1': '+1', '2': '+2', '3': '+3', '5': '+5'
     });
     add('hero_desc', 'trigger', true, 'Показувати опис фільму');
 
@@ -276,7 +293,6 @@
     addSettings();
     apply();
 
-    // фокус на картці → показати її в hero і перезапустити таймер
     $(document).on('hover:focus', '.card', function () {
       if (val('hero_mode', 'off') === 'off' || !isMain()) return;
       var d = getCardData(this);
@@ -287,6 +303,8 @@
     });
 
     Lampa.Listener.follow('activity', function (e) {
+      syncMode();
+      setTimeout(syncMode, 300);
       if (e.type === 'start' || e.type === 'archive') setTimeout(tick, 1500);
     });
   }
