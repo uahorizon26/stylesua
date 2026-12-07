@@ -1,5 +1,5 @@
 /*
- * Lampa UI Tuner v3 — кастомізація інтерфейсу + hero зверху, рядки постерів внизу
+ * Lampa UI Tuner v4 — кастомізація інтерфейсу + hero зверху, рядки постерів внизу
  * Підключення: Налаштування → Розширення → додати URL цього файлу
  */
 (function () {
@@ -57,12 +57,19 @@
     var bodyBase = 'position:absolute!important;left:0!important;right:0!important;bottom:0!important;height:auto!important;';
 
     if (mode === 'frame') {
-      css += '.uit-hero{left:2em;right:2em;top:5.5em;height:' + h + 'vh;border-radius:1.2em;}' +
+      var w  = parseInt(val('hero_width', '100'), 10);      // ширина рамки, % екрана
+      var hx = parseFloat(val('hero_x', '0'));              // зсув вліво/вправо, em
+      var hy = parseFloat(val('hero_y', '0'));              // зсув вгору/вниз, em
+      var hr = parseFloat(val('hero_radius', '1.2'));       // закруглення, em
+      // рамка: центр екрана + зсув; рядки постерів їдуть услід за нижнім краєм рамки
+      css += '.uit-hero{left:calc(50vw + ' + hx + 'em);width:calc(' + w + 'vw - 4em);' +
+             'margin-left:calc((' + w + 'vw - 4em) / -2);top:calc(5.5em + ' + hy + 'em);' +
+             'height:' + h + 'vh;border-radius:' + hr + 'em;}' +
              '.uit-hero__shade{background:linear-gradient(to right,rgba(0,0,0,.8),rgba(0,0,0,.05) 65%),' +
              'linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0) 50%);}' +
              '.uit-hero__text{bottom:1.6em;}' +
              'body.uit-frame .activity--active .activity__body{' + bodyBase +
-             'top:calc(' + h + 'vh + ' + gap + 'em)!important;}';
+             'top:calc(' + h + 'vh + ' + (hy + gap) + 'em)!important;}';
     } else {
       // на весь екран: фон на всю висоту, текст над рядком, рядок у нижній половині
       css += '.uit-hero{top:0;left:0;right:0;bottom:0;}' +
@@ -80,6 +87,16 @@
 
     var size = parseInt(val('card_size', '100'), 10);
     if (size !== 100) css += '.items-line .card{font-size:' + size + '%!important;}';
+
+    // кількість карток у ряд: ширина картки рахується від ширини екрана
+    var cols = parseInt(val('cards_per_row', '0'), 10);
+    if (cols) css += '.items-line .card{width:calc((100vw - 7vw) / ' + cols + ')!important;}';
+
+    // підпис і рік у один рядок
+    if (bool('title_one_line')) {
+      css += '.items-line .card__title,.items-line .card__age{white-space:nowrap!important;' +
+             'overflow:hidden!important;text-overflow:ellipsis!important;}';
+    }
 
     var off = parseInt(val('offset_x', '0'), 10);
     if (off) css += '.items-line__body{margin-left:' + off + 'em!important;}';
@@ -260,7 +277,22 @@
       '8': 'Кожні 8 сек'
     });
     add('hero_height', 'select', '38', 'Висота рамки', 'Лише для режиму «рамка»', {
-      '28': 'Низька', '38': 'Середня', '45': 'Висока'
+      '20': '20%', '25': '25%', '28': '28%', '32': '32%', '35': '35%', '38': '38%',
+      '42': '42%', '45': '45%', '50': '50%', '55': '55%'
+    });
+    add('hero_width', 'select', '100', 'Ширина рамки', 'Лише для режиму «рамка»', {
+      '60': '60%', '70': '70%', '80': '80%', '90': '90%', '100': '100%'
+    });
+    add('hero_x', 'select', '0', 'Зсув рамки вліво / вправо', 'Лише для режиму «рамка»', {
+      '-8': '← 8', '-6': '← 6', '-4': '← 4', '-2': '← 2', '0': 'По центру',
+      '2': '→ 2', '4': '→ 4', '6': '→ 6', '8': '→ 8'
+    });
+    add('hero_y', 'select', '0', 'Зсув рамки вгору / вниз', 'Лише для режиму «рамка»', {
+      '-4': '↑ 4', '-3': '↑ 3', '-2': '↑ 2', '-1': '↑ 1', '0': 'Без зсуву',
+      '1': '↓ 1', '2': '↓ 2', '3': '↓ 3', '5': '↓ 5'
+    });
+    add('hero_radius', 'select', '1.2', 'Закруглення рамки', 'Лише для режиму «рамка»', {
+      '0': 'Без', '0.6': 'Мале', '1.2': 'Середнє', '2': 'Велике', '3': 'Дуже велике'
     });
     add('hero_gap', 'select', '0', 'Відступ рядків від hero', 'Підлаштуйте, якщо рядки вище/нижче, ніж треба', {
       '-3': '-3', '-2': '-2', '-1': '-1', '0': '0', '1': '+1', '2': '+2', '3': '+3', '5': '+5'
@@ -268,7 +300,11 @@
     add('hero_desc', 'trigger', true, 'Показувати опис фільму');
 
     head('Картки');
-    add('card_size', 'select', '100', 'Розмір карток', '', {
+    add('cards_per_row', 'select', '0', 'Карток у ряд', 'Більше карток — менші постери і підписи в один рядок', {
+      '0': 'Як є', '3': '3', '4': '4', '5': '5', '6': '6', '7': '7', '8': '8'
+    });
+    add('title_one_line', 'trigger', false, 'Назва й рік в один рядок', 'Довгі назви обрізаються з «…»');
+    add('card_size', 'select', '100', 'Розмір тексту/карток', '', {
       '70': '70%', '80': '80%', '90': '90%', '100': '100%', '110': '110%', '125': '125%', '150': '150%'
     });
     add('offset_x', 'select', '0', 'Зсув рядків по горизонталі', 'Вліво / вправо', {
